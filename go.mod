@@ -8,7 +8,7 @@ require (
 	github.com/usbarmory/go-net v0.0.0-20261027112401-7efaf89ccad1
 	github.com/usbarmory/tamago v1.27.4
 	golang.org/x/crypto v0.57.0
-	gvisor.dev/gvisor v0.0.0-20261104092019-e0105ccf200a
+	gvisor.dev/gvisor v0.0.0-20261123062844-83df8eae069e
 )
 
 require (

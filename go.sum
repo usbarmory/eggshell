@@ -16,5 +16,5 @@ golang.org/x/term v0.46.0 h1:3+OXuTbaKDgwk8jTi3aSLHRlmWqHEUDUtxnbFigO4YE=
 golang.org/x/term v0.46.0/go.mod h1:+K02xbkittuwc0Am4abfA3Fc+XRGXkvBXNO88NCXPoc=
 golang.org/x/time v0.15.0 h1:bbrp8t3bGUeFOx08pvsMYRTCVSMk89u4tKbNOZbp88U=
 golang.org/x/time v0.15.0/go.mod h1:Y4YMaQmXwGQZoFaVFk4YpCt4FLQMYKZe9oeV/f4MSno=
-gvisor.dev/gvisor v0.0.0-20261104092019-e0105ccf200a h1:pjzSCpqRBXTjYUSSqZM/xIXkIURpOTXXCzEHR4OBfwg=
-gvisor.dev/gvisor v0.0.0-20261104092019-e0105ccf200a/go.mod h1:Ml6ZH/vUKATC2FmyegP0ISP5Bu3U+DXEXJHB6MlH1dY=
+gvisor.dev/gvisor v0.0.0-20261123062844-83df8eae069e h1:AOEgKul/jtl8q7XRztTsV/yRXpLy1P7n8d9h8sQ9854=
+gvisor.dev/gvisor v0.0.0-20261123062844-83df8eae069e/go.mod h1:AGCFHJ8yer01MsPbOE1JJtEOoLx79kr4ranU2wAm67k=

@@ -29,50 +29,50 @@ Results
 
 | benchmark (KVM) | unit | eggshell | Linux | eggshell vs Linux |
 |---|---|---:|---:|---:|
-| cpu_xorshift_50M | ms | 132.37 | 137.31 | 1.04× faster |
-| clock_gettime | ns | 10.49 | 14.37 | 1.37× faster |
-| thread_create_join | us | 12.81 | 25.72 | 2.01× faster |
-| condvar_pingpong | us | 2.60 | 7.00 | 2.69× faster |
-| page_fault | ns/page | 829.38 | 925.35 | 1.12× faster |
-| memset_bandwidth | MB/s | 41,492.21 | 39,688.93 | 1.05× faster |
-| file_write | MB/s | 9,973.47 | 6,500.90 | 1.53× faster |
-| unix_latency | us | 2.97 | 3.34 | 1.12× faster |
-| file_write_4k | MB/s | 6,065.41 | 5,214.39 | 1.16× faster |
-| file_write_64k | MB/s | 10,684.74 | 6,781.92 | 1.58× faster |
-| file_write_1024k | MB/s | 8,217.90 | 6,821.78 | 1.20× faster |
-| shell-loop-100k | ms | 156.30 | 166.50 | 1.07× faster |
-| rm-go-src | ms | 15.60 | 21.60 | 1.38× faster |
-| gzip-go-binary | ms | 914.30 | 960.80 | 1.05× faster |
-| gunzip-go-binary | ms | 126.00 | 126.80 | 1.01× faster |
-| go-build-hello | ms | 7,434.20 | 7,418.80 | 1.00× faster |
-| boot to init | ms | 68.70 | 393.00 | 5.72× faster |
-| null_syscall | ns | 287.23 | 86.26 | 3.33× slower |
-| fork_exit_wait | us | 37.74 | 25.00 | 1.51× slower |
-| fork_exec_wait | us | 380.03 | 126.70 | 3.00× slower |
-| mmap_touch_munmap | us | 3.08 | 2.97 | 1.04× slower |
-| open_close | us | 1.01 | 0.62 | 1.63× slower |
-| stat | us | 1.07 | 0.39 | 2.74× slower |
-| file_read | MB/s | 10,573.67 | 11,587.12 | 1.10× slower |
-| pipe_latency | us | 3.59 | 1.95 | 1.84× slower |
-| tcp_latency | us | 15.02 | 5.69 | 2.64× slower |
-| pipe_bandwidth | MB/s | 8,055.68 | 10,109.13 | 1.25× slower |
-| unix_bandwidth | MB/s | 8,704.38 | 10,410.55 | 1.20× slower |
-| tcp_bandwidth | MB/s | 3,787.23 | 7,918.19 | 2.09× slower |
-| file_rewrite_4k | MB/s | 5,988.10 | 11,310.93 | 1.89× slower |
-| file_read_4k | MB/s | 5,946.56 | 8,628.37 | 1.45× slower |
-| file_rewrite_64k | MB/s | 10,713.54 | 13,149.50 | 1.23× slower |
-| file_read_64k | MB/s | 10,697.17 | 11,362.82 | 1.06× slower |
-| file_rewrite_1024k | MB/s | 9,396.95 | 14,183.20 | 1.51× slower |
-| file_read_1024k | MB/s | 8,108.29 | 11,353.14 | 1.40× slower |
-| exec-500 | ms | 57.30 | 44.80 | 1.28× slower |
-| exec-dynamic-200 | ms | 33.80 | 27.50 | 1.23× slower |
-| small-files-2000 | ms | 24.20 | 23.40 | 1.03× slower |
-| tar-go-src | ms | 38.70 | 34.10 | 1.13× slower |
-| untar-go-src | ms | 82.70 | 67.20 | 1.23× slower |
-| redis SET | req/s | 52,966.10 | 131,406.05 | 2.48× slower |
-| redis GET | req/s | 54,318.30 | 131,926.12 | 2.43× slower |
-| redis INCR | req/s | 53,705.69 | 131,752.31 | 2.45× slower |
-| redis LPUSH | req/s | 48,030.74 | 117,508.81 | 2.45× slower |
-| redis LRANGE_100 | req/s | 27,831.90 | 41,000.41 | 1.47× slower |
-| redis-p16 SET | req/s | 500,500.50 | 793,021.38 | 1.58× slower |
-| redis-p16 GET | req/s | 564,652.75 | 973,709.88 | 1.72× slower |
+| cpu_xorshift_50M | ms | 135.91 | 137.56 | 1.01× faster |
+| clock_gettime | ns | 10.37 | 14.72 | 1.42× faster |
+| thread_create_join | us | 12.68 | 26.28 | 2.07× faster |
+| condvar_pingpong | us | 2.48 | 6.68 | 2.69× faster |
+| page_fault | ns/page | 806.84 | 849.31 | 1.05× faster |
+| file_write | MB/s | 9,240.57 | 6,666.40 | 1.39× faster |
+| unix_latency | us | 3.10 | 3.18 | 1.03× faster |
+| file_write_4k | MB/s | 5,833.13 | 5,269.27 | 1.11× faster |
+| file_write_64k | MB/s | 10,514.10 | 7,003.49 | 1.50× faster |
+| file_write_1024k | MB/s | 7,907.67 | 6,960.56 | 1.14× faster |
+| shell-loop-100k | ms | 167.60 | 176.70 | 1.05× faster |
+| rm-go-src | ms | 15.90 | 21.00 | 1.32× faster |
+| gzip-go-binary | ms | 957.00 | 966.40 | 1.01× faster |
+| gunzip-go-binary | ms | 130.20 | 131.40 | 1.01× faster |
+| go-build-hello | ms | 7,379.70 | 7,444.20 | 1.01× faster |
+| boot to init | ms | 63.10 | 403.30 | 6.39× faster |
+| null_syscall | ns | 300.31 | 87.19 | 3.44× slower |
+| fork_exit_wait | us | 36.22 | 25.26 | 1.43× slower |
+| fork_exec_wait | us | 361.50 | 128.45 | 2.81× slower |
+| memset_bandwidth | MB/s | 42,001.78 | 42,245.71 | 1.01× slower |
+| mmap_touch_munmap | us | 3.06 | 2.42 | 1.26× slower |
+| open_close | us | 1.15 | 0.61 | 1.89× slower |
+| stat | us | 1.12 | 0.39 | 2.87× slower |
+| file_read | MB/s | 10,621.27 | 11,429.64 | 1.08× slower |
+| pipe_latency | us | 3.57 | 1.99 | 1.79× slower |
+| tcp_latency | us | 11.23 | 5.66 | 1.98× slower |
+| pipe_bandwidth | MB/s | 7,737.17 | 10,195.52 | 1.32× slower |
+| unix_bandwidth | MB/s | 8,519.56 | 10,617.37 | 1.25× slower |
+| tcp_bandwidth | MB/s | 3,616.28 | 8,202.39 | 2.27× slower |
+| file_rewrite_4k | MB/s | 5,837.50 | 11,281.33 | 1.93× slower |
+| file_read_4k | MB/s | 5,932.20 | 8,635.91 | 1.46× slower |
+| file_rewrite_64k | MB/s | 10,536.66 | 13,479.17 | 1.28× slower |
+| file_read_64k | MB/s | 10,559.50 | 11,505.13 | 1.09× slower |
+| file_rewrite_1024k | MB/s | 9,791.72 | 13,944.39 | 1.42× slower |
+| file_read_1024k | MB/s | 7,980.26 | 11,383.69 | 1.43× slower |
+| exec-500 | ms | 62.20 | 44.30 | 1.40× slower |
+| exec-dynamic-200 | ms | 35.00 | 26.70 | 1.31× slower |
+| small-files-2000 | ms | 26.00 | 23.00 | 1.13× slower |
+| tar-go-src | ms | 39.70 | 34.20 | 1.16× slower |
+| untar-go-src | ms | 87.10 | 66.90 | 1.30× slower |
+| redis SET | req/s | 66,800.27 | 126,422.25 | 1.89× slower |
+| redis GET | req/s | 68,917.99 | 125,786.16 | 1.83× slower |
+| redis INCR | req/s | 67,430.88 | 125,470.52 | 1.86× slower |
+| redis LPUSH | req/s | 63,251.11 | 111,982.08 | 1.77× slower |
+| redis LRANGE_100 | req/s | 32,020.49 | 39,215.69 | 1.22× slower |
+| redis-p16 SET | req/s | 589,275.19 | 763,358.81 | 1.30× slower |
+| redis-p16 GET | req/s | 693,962.56 | 932,835.81 | 1.34× slower |
