@@ -9,7 +9,7 @@
 // Sessions run shells and commands as processes, on a pseudo terminal when
 // requested, within the kernel userspace.
 //
-// The host key is /etc/ssh/ssh_host_ed25519_key if present, otherwise one is
+// The host key is /etc/ssh/ssh_host_ecdsa_key if present, otherwise one is
 // generated at each boot.
 //
 // Clients authenticate with a key listed in /root/.ssh/authorized_keys, if
@@ -18,7 +18,8 @@ package sshd
 
 import (
 	"bytes"
-	"crypto/ed25519"
+	"crypto/ecdsa"
+	"crypto/elliptic"
 	"crypto/rand"
 	"encoding/binary"
 	"fmt"
@@ -34,7 +35,7 @@ import (
 )
 
 const (
-	hostKeyPath        = "/etc/ssh/ssh_host_ed25519_key"
+	hostKeyPath        = "/etc/ssh/ssh_host_ecdsa_key"
 	authorizedKeysPath = "/root/.ssh/authorized_keys"
 
 	motd  = "/etc/motd"
@@ -90,7 +91,7 @@ func hostKey() (ssh.Signer, error) {
 		return ssh.ParsePrivateKey(pem)
 	}
 
-	_, key, err := ed25519.GenerateKey(rand.Reader)
+	key, err := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
 
 	if err != nil {
 		return nil, err

@@ -9,7 +9,7 @@
 #   cp result/*.tar rootfs/
 #
 #   nix-build nix --arg withURoot false
-#   nix-build nix --arg sshAuthorizedKeys '[ "ssh-ed25519 AAAA..." ]'
+#   nix-build nix --arg sshAuthorizedKeys '[ "ecdsa-sha2-nistp384 AAAA..." ]'
 #   nix-build nix --arg withGo true
 #   nix-build nix --arg withTests true
 {
