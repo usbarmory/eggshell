@@ -18,9 +18,6 @@ package sshd
 
 import (
 	"bytes"
-	"crypto/ecdsa"
-	"crypto/elliptic"
-	"crypto/rand"
 	"encoding/binary"
 	"fmt"
 	"io"
@@ -91,7 +88,7 @@ func hostKey() (ssh.Signer, error) {
 		return ssh.ParsePrivateKey(pem)
 	}
 
-	key, err := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
+	key, err := ssh.GenerateCompositeKey(ssh.KeyAlgoMLDSA44Ed25519)
 
 	if err != nil {
 		return nil, err
