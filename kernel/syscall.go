@@ -20,6 +20,7 @@ func init() {
 	registerFSSyscalls()
 	registerMMSyscalls()
 	registerPollSyscalls()
+	registerTimerFDSyscalls()
 	registerNetSyscalls()
 
 	// accepted and ignored
