@@ -199,8 +199,12 @@ Current limitations
 
 * `EPOLLET` is emulated as level triggered.
 
-* Not implemented: `ptrace`, SysV IPC, `inotify`, `timerfd`, `signalfd`,
+* Not implemented: `ptrace`, SysV IPC, `inotify`, `signalfd`,
   POSIX timers (`timer_create`), mounts, namespaces.
+
+* Timer file descriptors (`timerfd`) do not support clock-change cancellation,
+  alarm clocks or checkpoint/restore operations. `CLOCK_BOOTTIME` follows
+  the monotonic clock model.  
 
 * The filesystem is in-memory and therefore all modifications are volatile
   across reboots.
