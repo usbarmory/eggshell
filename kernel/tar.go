@@ -13,9 +13,16 @@ import (
 	"strings"
 )
 
-func unpackTar(archive []byte) error {
-	br := bytes.NewReader(archive)
-	r := tar.NewReader(br)
+// unpackTar unpacks the archive in memory, or on storage when disk is not nil,
+// as the root file system.
+func unpackTar(archive []byte, disk *io.SectionReader) error {
+	if disk == nil {
+		disk = io.NewSectionReader(bytes.NewReader(archive), 0, int64(len(archive)))
+	} else {
+		archive = nil
+	}
+
+	r := tar.NewReader(disk)
 
 	type hardlink struct{ name, target string }
 	var links []hardlink
@@ -54,16 +61,20 @@ func unpackTar(archive []byte) error {
 			ino = newInode(S_IFREG | perm)
 
 			if hdr.Size > 0 {
-				// slice the archive directly to avoid a copy, pages
-				// are copied to the page pool when first written
-				off := len(archive) - br.Len()
-				end := off + int(hdr.Size)
+				// refer to the archive to avoid a copy, pages are
+				// copied to the page pool when first needed
+				off, _ := disk.Seek(0, io.SeekCurrent)
+				end := off + hdr.Size
 
-				if end > len(archive) {
+				if end > disk.Size() {
 					return io.ErrUnexpectedEOF
 				}
 
-				ino.data.setBase(archive[off:end:end])
+				if archive != nil {
+					ino.data.setBase(archive[off:end:end])
+				} else {
+					ino.data.setSource(io.NewSectionReader(disk, off, hdr.Size))
+				}
 			}
 		case tar.TypeSymlink:
 			ino = newInode(S_IFLNK | 0777)

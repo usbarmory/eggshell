@@ -284,7 +284,7 @@ func (regularFile) ReadAt(t *Task, f *File, buf []byte, off int64) (int, Errno) 
 		return copy(buf, f.content[off:]), 0
 	}
 
-	return f.inode.data.readAt(buf, off), 0
+	return f.inode.data.readAt(buf, off)
 }
 
 func (regularFile) WriteAt(t *Task, f *File, buf []byte, off int64) (int, Errno) {

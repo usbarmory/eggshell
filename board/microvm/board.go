@@ -7,6 +7,7 @@ package microvm
 
 import (
 	"fmt"
+	"io"
 	"runtime"
 	"runtime/debug"
 	"runtime/goos"
@@ -67,7 +68,7 @@ func idle(until int64) {
 }
 
 // HeapSize returns the memory available to the Go heap (the Go runtime
-// memory past the kernel image, which embeds the root file system).
+// memory past the kernel image, which can embed the root file system).
 func HeapSize() uint64 {
 	_, dataEnd := runtime.DataRegion()
 	return RamStart + RamSize - dataEnd
@@ -83,6 +84,14 @@ func Init(cfg *kernel.Config) error {
 	boardName += fmt.Sprintf(" (%d MHz)", freq/1e6)
 
 	cfg.Console = UART0
+
+	// root file system archive on storage
+	if d, err := disk(); err != nil {
+		return fmt.Errorf("disk initialization error, %v", err)
+	} else if d != nil {
+		cfg.Disk = io.NewSectionReader(d, 0, d.Size())
+	}
+
 	cfg.PoolStart = UserStart
 	cfg.PoolEnd = UserStart + UserSize
 

@@ -47,6 +47,10 @@ type Config struct {
 	// file system.
 	Rootfs []byte
 
+	// Disk, when not nil, is used in place of Rootfs as an archive on
+	// storage, file contents are read from it as needed.
+	Disk *io.SectionReader
+
 	// Init is the first process command line, Env its environment.
 	Init []string
 	Env  []string
@@ -139,8 +143,8 @@ func Start(c *Config) (status int, err error) {
 
 	initVFS()
 
-	if len(c.Rootfs) > 0 {
-		if err = unpackTar(c.Rootfs); err != nil {
+	if len(c.Rootfs) > 0 || c.Disk != nil {
+		if err = unpackTar(c.Rootfs, c.Disk); err != nil {
 			return
 		}
 	}

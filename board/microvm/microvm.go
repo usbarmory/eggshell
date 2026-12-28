@@ -19,11 +19,15 @@ import (
 
 	"github.com/usbarmory/go-net"
 	"github.com/usbarmory/go-net/virtio"
+
+	"github.com/usbarmory/eggshell/internal/vblk"
 )
 
 const (
 	// VirtIO Memory-mapped I/O
-	VIRTIO_MMIO_BASE = 0xfeb00000
+	VIRTIO_MMIO_BASE  = 0xfeb00000
+	VIRTIO_MMIO_SIZE  = 0x200
+	VIRTIO_MMIO_SLOTS = 24
 
 	// VirtIO Networking (first -device virtio-net-device)
 	VIRTIO_NET0_BASE = VIRTIO_MMIO_BASE + 0x2e00
@@ -47,6 +51,20 @@ var (
 
 	VIRTIO_NET0_IOAPIC = IOAPIC1
 )
+
+// disk returns the first VirtIO block device, if any.
+func disk() (*vblk.Disk, error) {
+	for i := range uint32(VIRTIO_MMIO_SLOTS) {
+		base := VIRTIO_MMIO_BASE + i*VIRTIO_MMIO_SIZE
+
+		if (&virtio.MMIO{Base: base}).DeviceID() == vblk.DeviceID {
+			d := &vblk.Disk{Base: base}
+			return d, d.Init()
+		}
+	}
+
+	return nil, nil
+}
 
 func init() {
 	if CPU.Features().KVM {

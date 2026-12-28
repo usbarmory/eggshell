@@ -6,7 +6,7 @@
 ARCH ?= amd64
 TAMAGO ?= $(shell go tool -n github.com/usbarmory/tamago/cmd/tamago)
 GOENV := GOOS=tamago GOARCH=$(ARCH) GOOSPKG=github.com/usbarmory/tamago
-TAGS := linkramsize
+TAGS = linkramsize,disk
 
 TEXT_START := 0x10010000 # TamaGo amd64 ramStart + 0x10000
 BUILD := build
@@ -15,6 +15,8 @@ VDSO := kernel/vdso/vdso_amd64.so
 
 # expand $(,) to a literal comma
 , := ,
+
+DRIVE := file=rootfs/$(ARCH).tar,if=none,id=disk0,format=raw,readonly=on
 KVM ?= $(shell [ -r /dev/kvm ] && [ -w /dev/kvm ] && echo y)
 CPU ?= $(if $(KVM),host$(,)invtsc=on$(,)kvmclock=on,max)
 TAP0 = $(shell f=$$(cat /sys/class/net/tap0/flags 2>/dev/null) && [ $$((f & 1)) -eq 1 ] && \
@@ -32,7 +34,8 @@ QEMU ?= qemu-system-x86_64 -machine microvm,x-option-roms=on,pit=off,pic=off,rtc
         $(if $(KVM),-enable-kvm) -cpu $(CPU) -no-reboot \
         -m 2G -nographic -monitor none -serial stdio \
         -device virtio-net-device,netdev=net0 -netdev $(NETDEV) \
-        -device isa-debug-exit,iobase=0xf4,iosize=4
+        -device isa-debug-exit,iobase=0xf4,iosize=4 \
+        -drive $(DRIVE) -device virtio-blk-device,drive=disk0
 
 BUILDFLAGS := -trimpath -tags $(TAGS) -ldflags "-s -w -T $(TEXT_START) -R 0x1000"
 

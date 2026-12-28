@@ -674,7 +674,12 @@ func (mm *MM) fault(va uint64, access int) Errno {
 	b, n := physPage(pa), 0
 
 	if off := page - v.start; off < v.fileLen {
-		n = v.file.data.readAt(b[:min(v.fileLen-off, PageSize)], int64(v.fileOff+off))
+		var err Errno
+
+		if n, err = v.file.data.readAt(b[:min(v.fileLen-off, PageSize)], int64(v.fileOff+off)); err != 0 {
+			putPage(pa)
+			return err
+		}
 	}
 
 	clear(b[n:])
