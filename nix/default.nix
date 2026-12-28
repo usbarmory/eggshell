@@ -19,8 +19,10 @@
   withURoot ? true,
   # root public keys for the SSH server, no authentication required if empty
   sshAuthorizedKeys ? [ ],
-  # add the latest Go toolchain under /usr/local/go (go build, go run, go vet)
+  # add the latest Go toolchain, with its tests, under /usr/local/go
   withGo ? false,
+  # add the latest TamaGo toolchain, with its tests, under /usr/local/tamago
+  withTamaGo ? false,
   # add the test programs and scripts under /usr/libexec/tests
   withTests ? false,
 }:
@@ -32,6 +34,13 @@ let
   # latest stable Go release, as listed by go.dev at evaluation time
   goRelease = builtins.head (
     builtins.fromJSON (builtins.readFile (builtins.fetchurl "https://go.dev/dl/?mode=json"))
+  );
+
+  # latest TamaGo distribution release, as listed by GitHub at evaluation time
+  tamaGoRelease = builtins.fromJSON (
+    builtins.readFile (
+      builtins.fetchurl "https://api.github.com/repos/usbarmory/tamago-go/releases/latest"
+    )
   );
 
   skel = builtins.path {
@@ -125,6 +134,23 @@ let
         tar -C $g --exclude='*_test.go' --exclude=testdata --exclude=src/cmd -cf - src | tar -C $out -xf -
       '';
 
+      tamaGoArchive =
+        let
+          name = "${tamaGoRelease.tag_name}.linux-${goarch}.tar.gz";
+          a = builtins.head (builtins.filter (a: a.name == name) tamaGoRelease.assets);
+        in
+        buildPkgs.fetchurl {
+          url = a.browser_download_url;
+          sha256 = lib.removePrefix "sha256:" a.digest;
+        };
+
+      tamaGoToolchain = buildPkgs.runCommand "go-toolchain-${arch}" { } ''
+        tar -C $TMPDIR -xzf ${tamaGoArchive}
+        mv $TMPDIR/usr/local/tamago-go $out
+        sed -i 's/^GOTOOLCHAIN=.*/GOTOOLCHAIN=local/' $out/go.env
+        echo CGO_ENABLED=0 >> $out/go.env
+      '';
+
       # u-root core commands as one Go binary (/bbin/bb)
       uroot = buildPkgs.stdenvNoCC.mkDerivation {
         name = "u-root-${arch}";
@@ -214,8 +240,15 @@ let
       ${lib.optionalString withGo ''
         mkdir -p $r/usr/local
         cp -r ${goToolchain} $r/usr/local/go
-        ln -s /usr/local/go/bin/go $r/usr/bin/go
-        ln -s /usr/local/go/bin/gofmt $r/usr/bin/gofmt
+        ln -f -s /usr/local/go/bin/go $r/usr/bin/go
+        ln -f -s /usr/local/go/bin/gofmt $r/usr/bin/gofmt
+      ''}
+
+      ${lib.optionalString withTamaGo ''
+        mkdir -p $r/usr/local
+        cp -r ${tamaGoToolchain} $r/usr/local/tamago
+        ln -f -s /usr/local/tamago/bin/go $r/usr/bin/go
+        ln -f -s /usr/local/tamago/bin/gofmt $r/usr/bin/gofmt
       ''}
 
       # configuration files and scripts override packaged files
