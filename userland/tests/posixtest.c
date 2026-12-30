@@ -16,6 +16,7 @@
 #include <pthread.h>
 #include <setjmp.h>
 #include <signal.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -25,6 +26,7 @@
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/time.h>
+#include <sys/timerfd.h>
 #include <sys/un.h>
 #include <sys/auxv.h>
 #include <sys/syscall.h>
@@ -473,6 +475,331 @@ static void test_time(void)
 	CHECK("vDSO/syscall clocks agree", ok);
 }
 
+static struct itimerspec timerfd_spec(long first, long interval)
+{
+	return (struct itimerspec) {
+		.it_value = {first / 1000, first % 1000 * 1000000},
+		.it_interval = {interval / 1000, interval % 1000 * 1000000},
+	};
+}
+
+static long long timerfd_now(clockid_t clock)
+{
+	struct timespec ts;
+
+	if (clock_gettime(clock, &ts) == -1)
+		return -1;
+
+	return ts.tv_sec * 1000000000LL + ts.tv_nsec;
+}
+
+static int timerfd_ready(int fd, int timeout)
+{
+	struct pollfd pfd = {fd, POLLIN | POLLOUT, 0};
+	int n = poll(&pfd, 1, timeout);
+
+	if (n == 1 && pfd.revents == POLLIN)
+		return 1;
+
+	return n == 0 ? 0 : -1;
+}
+
+static void test_timerfd_errors(void)
+{
+	struct itimerspec it = timerfd_spec(10, 0), old;
+	uint64_t count;
+	char buf[7];
+
+	CHECK("timerfd invalid clock", timerfd_create(CLOCK_PROCESS_CPUTIME_ID, 0) == -1 && errno == EINVAL);
+	CHECK("timerfd invalid create flags", timerfd_create(CLOCK_MONOTONIC, 0x40000000) == -1 && errno == EINVAL);
+	CHECK("timerfd gettime EBADF", timerfd_gettime(-1, &old) == -1 && errno == EBADF);
+	CHECK("timerfd settime EBADF", timerfd_settime(-1, 0, &it, NULL) == -1 && errno == EBADF);
+
+	int ep = epoll_create1(0);
+	CHECK("timerfd wrong descriptor", ep >= 0);
+
+	if (ep >= 0) {
+		CHECK("timerfd gettime non-timer", timerfd_gettime(ep, &old) == -1 && errno == EINVAL);
+		CHECK("timerfd settime non-timer", timerfd_settime(ep, 0, &it, NULL) == -1 && errno == EINVAL);
+		close(ep);
+	}
+
+	int fd = timerfd_create(CLOCK_MONOTONIC, TFD_NONBLOCK | TFD_CLOEXEC);
+	CHECK("timerfd_create", fd >= 0);
+
+	if (fd < 0)
+		return;
+
+	CHECK("timerfd CLOEXEC", fcntl(fd, F_GETFD) == FD_CLOEXEC);
+	CHECK("timerfd NONBLOCK", (fcntl(fd, F_GETFL) & O_NONBLOCK) != 0);
+	CHECK("timerfd invalid settime flags", timerfd_settime(fd, 0x40000000, &it, NULL) == -1 && errno == EINVAL);
+	it.it_value.tv_nsec = 1000000000;
+	CHECK("timerfd invalid nanoseconds", timerfd_settime(fd, 0, &it, NULL) == -1 && errno == EINVAL);
+	it = timerfd_spec(10, 0);
+	it.it_interval.tv_sec = -1;
+	CHECK("timerfd negative interval", timerfd_settime(fd, 0, &it, NULL) == -1 && errno == EINVAL);
+	it = timerfd_spec(10, 0);
+	it.it_value.tv_sec = -1;
+	CHECK("timerfd negative value", timerfd_settime(fd, 0, &it, NULL) == -1 && errno == EINVAL);
+	CHECK("timerfd gettime EFAULT", syscall(SYS_timerfd_gettime, fd, 0) == -1 && errno == EFAULT);
+	CHECK("timerfd settime EFAULT", syscall(SYS_timerfd_settime, fd, 0, 0, 0) == -1 && errno == EFAULT);
+	CHECK("timerfd short read", read(fd, buf, sizeof(buf)) == -1 && errno == EINVAL);
+	count = 1;
+	CHECK("timerfd write", write(fd, &count, sizeof(count)) == -1 && errno == EINVAL);
+	CHECK("timerfd close", close(fd) == 0);
+}
+
+static void test_timerfd_oneshot(void)
+{
+	struct itimerspec it = timerfd_spec(50, 0), old = {0}, cur = {0};
+	uint64_t count[2] = {0};
+	int fd = timerfd_create(CLOCK_MONOTONIC, TFD_NONBLOCK);
+	CHECK("timerfd one-shot create", fd >= 0);
+
+	if (fd < 0)
+		return;
+
+	CHECK("timerfd initially disarmed", timerfd_gettime(fd, &cur) == 0 &&
+		cur.it_value.tv_sec == 0 && cur.it_value.tv_nsec == 0 &&
+		cur.it_interval.tv_sec == 0 && cur.it_interval.tv_nsec == 0);
+	CHECK("timerfd initially empty", read(fd, count, 8) == -1 && errno == EAGAIN);
+	CHECK("timerfd initially not ready", timerfd_ready(fd, 0) == 0);
+
+	long long start = timerfd_now(CLOCK_MONOTONIC);
+	CHECK("timerfd one-shot arm", timerfd_settime(fd, 0, &it, &old) == 0 &&
+		old.it_value.tv_sec == 0 && old.it_value.tv_nsec == 0 &&
+		old.it_interval.tv_sec == 0 && old.it_interval.tv_nsec == 0);
+	CHECK("timerfd one-shot poll", timerfd_ready(fd, 2000) == 1 &&
+		start >= 0 && timerfd_now(CLOCK_MONOTONIC) - start >= 45000000LL);
+	CHECK("timerfd exact read size", read(fd, count, sizeof(count)) == 8 && count[0] == 1);
+	CHECK("timerfd drained", read(fd, count, 8) == -1 && errno == EAGAIN &&
+		timerfd_ready(fd, 0) == 0);
+	CHECK("timerfd expired one-shot", timerfd_gettime(fd, &cur) == 0 &&
+		cur.it_value.tv_sec == 0 && cur.it_value.tv_nsec == 0);
+	close(fd);
+
+	fd = timerfd_create(CLOCK_MONOTONIC, 0);
+	CHECK("timerfd blocking create", fd >= 0);
+
+	if (fd < 0)
+		return;
+
+	start = timerfd_now(CLOCK_MONOTONIC);
+	int rc = timerfd_settime(fd, 0, &it, NULL);
+	CHECK("timerfd blocking arm", rc == 0);
+
+	if (rc == 0) {
+		/* test_signals installs a non-restarting SIGALRM handler. */
+		alarm(2);
+		ssize_t n = read(fd, count, 8);
+		alarm(0);
+		CHECK("timerfd blocking read", n == 8 && count[0] == 1 &&
+			start >= 0 && timerfd_now(CLOCK_MONOTONIC) - start >= 45000000LL);
+	}
+
+	close(fd);
+}
+
+static void test_timerfd_periodic(void)
+{
+	struct itimerspec it = timerfd_spec(30, 30), cur = {0};
+	uint64_t count = 0;
+	int fd = timerfd_create(CLOCK_MONOTONIC, TFD_NONBLOCK);
+	CHECK("timerfd periodic create", fd >= 0);
+
+	if (fd < 0)
+		return;
+
+	long long start = timerfd_now(CLOCK_MONOTONIC);
+	CHECK("timerfd periodic arm", timerfd_settime(fd, 0, &it, NULL) == 0);
+	long long armed = timerfd_now(CLOCK_MONOTONIC);
+	CHECK("timerfd first periodic expiration", timerfd_ready(fd, 2000) == 1 &&
+		start >= 0 && timerfd_now(CLOCK_MONOTONIC) - start >= 25000000LL);
+	usleep(150000);
+
+	long long before = timerfd_now(CLOCK_MONOTONIC);
+	ssize_t n = read(fd, &count, sizeof(count));
+	long long after = timerfd_now(CLOCK_MONOTONIC);
+	long long min = (before - armed) / 30000000LL;
+	long long max = (after - start) / 30000000LL;
+
+	/* Bracket the arm and read syscalls, allowing one tick of slack. */
+	CHECK("timerfd periodic overruns", n == 8 && count >= 3 &&
+		start >= 0 && armed >= start && before >= armed && after >= before &&
+		count >= (uint64_t)(min > 0 ? min - 1 : 0) && count <= (uint64_t)(max + 1));
+	CHECK("timerfd periodic gettime", timerfd_gettime(fd, &cur) == 0 &&
+		cur.it_interval.tv_sec == 0 && cur.it_interval.tv_nsec == 30000000);
+	CHECK("timerfd periodic rearmed after read", timerfd_ready(fd, 2000) == 1 &&
+		read(fd, &count, sizeof(count)) == 8 && count >= 1);
+
+	it.it_value = (struct timespec){0};
+	CHECK("timerfd periodic disarm", timerfd_settime(fd, 0, &it, NULL) == 0 &&
+		timerfd_gettime(fd, &cur) == 0 &&
+		cur.it_value.tv_sec == 0 && cur.it_value.tv_nsec == 0 &&
+		cur.it_interval.tv_sec == 0 && cur.it_interval.tv_nsec == 30000000);
+	CHECK("timerfd disarmed empty", read(fd, &count, sizeof(count)) == -1 && errno == EAGAIN &&
+		timerfd_ready(fd, 80) == 0);
+	close(fd);
+}
+
+static void test_timerfd_rearm(void)
+{
+	struct itimerspec it = timerfd_spec(60, 0), cur = {0};
+	uint64_t count;
+	int fd = timerfd_create(CLOCK_MONOTONIC, TFD_NONBLOCK);
+	CHECK("timerfd rearm create", fd >= 0);
+
+	if (fd < 0)
+		return;
+
+	CHECK("timerfd initial arm", timerfd_settime(fd, 0, &it, NULL) == 0);
+	it = timerfd_spec(600, 0);
+	CHECK("timerfd replace deadline", timerfd_settime(fd, 0, &it, NULL) == 0 &&
+		timerfd_gettime(fd, &cur) == 0 &&
+		cur.it_value.tv_sec == 0 && cur.it_value.tv_nsec > 0 &&
+		cur.it_value.tv_nsec <= 600000000);
+
+	long long start = timerfd_now(CLOCK_MONOTONIC);
+	CHECK("timerfd stale expiration cancelled", timerfd_ready(fd, 120) == 0 &&
+		start >= 0 && timerfd_now(CLOCK_MONOTONIC) - start >= 115000000LL);
+
+	it = timerfd_spec(0, 0);
+	CHECK("timerfd rearm disarm", timerfd_settime(fd, 0, &it, NULL) == 0 &&
+		timerfd_ready(fd, 80) == 0);
+	it = timerfd_spec(10, 0);
+	CHECK("timerfd unread expiration", timerfd_settime(fd, 0, &it, NULL) == 0 &&
+		timerfd_ready(fd, 2000) == 1);
+	it = timerfd_spec(0, 0);
+	CHECK("timerfd discard unread expiration", timerfd_settime(fd, 0, &it, NULL) == 0 &&
+		read(fd, &count, sizeof(count)) == -1 && errno == EAGAIN);
+
+	it = timerfd_spec(60, 0);
+	CHECK("timerfd aliased old_value", timerfd_settime(fd, 0, &it, &it) == 0 &&
+		it.it_value.tv_sec == 0 && it.it_value.tv_nsec == 0);
+	CHECK("timerfd aliased input armed", timerfd_ready(fd, 2000) == 1 &&
+		read(fd, &count, sizeof(count)) == 8 && count == 1);
+
+	it = timerfd_spec(60, 0);
+	CHECK("timerfd arm before close", timerfd_settime(fd, 0, &it, NULL) == 0);
+	close(fd);
+	fd = timerfd_create(CLOCK_MONOTONIC, TFD_NONBLOCK);
+	CHECK("timerfd close cancels timer", fd >= 0 && timerfd_ready(fd, 120) == 0);
+
+	if (fd >= 0)
+		close(fd);
+}
+
+static void test_timerfd_clocks(void)
+{
+	clockid_t clocks[] = {CLOCK_MONOTONIC, CLOCK_REALTIME, CLOCK_BOOTTIME};
+	const char *absolute[] = {"timerfd absolute monotonic", "timerfd absolute realtime", "timerfd absolute boottime"};
+	const char *relative[] = {"timerfd relative monotonic", "timerfd relative realtime", "timerfd relative boottime"};
+
+	for (int i = 0; i < 3; i++) {
+		uint64_t count;
+		int fd = timerfd_create(clocks[i], TFD_NONBLOCK);
+		CHECK("timerfd clock create", fd >= 0);
+
+		if (fd < 0)
+			continue;
+
+		struct itimerspec it = timerfd_spec(50, 0);
+		long long start = timerfd_now(CLOCK_MONOTONIC);
+		CHECK(relative[i], timerfd_settime(fd, 0, &it, NULL) == 0 &&
+			timerfd_ready(fd, 2000) == 1 && read(fd, &count, sizeof(count)) == 8 &&
+			count == 1 && start >= 0 && timerfd_now(CLOCK_MONOTONIC) - start >= 45000000LL);
+
+		start = timerfd_now(CLOCK_MONOTONIC);
+		long long deadline = timerfd_now(clocks[i]) + 50000000LL;
+		it.it_value = (struct timespec){deadline / 1000000000LL, deadline % 1000000000LL};
+		CHECK(absolute[i], timerfd_settime(fd, TFD_TIMER_ABSTIME, &it, NULL) == 0 &&
+			timerfd_ready(fd, 2000) == 1 && read(fd, &count, sizeof(count)) == 8 &&
+			count == 1 && start >= 0 && timerfd_now(CLOCK_MONOTONIC) - start >= 45000000LL);
+
+		it.it_value = (struct timespec){0, 1};
+		CHECK("timerfd absolute past", timerfd_settime(fd, TFD_TIMER_ABSTIME, &it, NULL) == 0 &&
+			timerfd_ready(fd, 0) == 1 && read(fd, &count, sizeof(count)) == 8 && count == 1);
+
+		if (clocks[i] == CLOCK_REALTIME) {
+			it = timerfd_spec(50, 0);
+			start = timerfd_now(CLOCK_MONOTONIC);
+			CHECK("timerfd CANCEL_ON_SET without ABSTIME", timerfd_settime(fd, TFD_TIMER_CANCEL_ON_SET, &it, NULL) == 0 &&
+				timerfd_ready(fd, 2000) == 1 && read(fd, &count, sizeof(count)) == 8 &&
+				count == 1 && start >= 0 && timerfd_now(CLOCK_MONOTONIC) - start >= 45000000LL);
+
+			it.it_value = (struct timespec){0, 1};
+			/* Flag acceptance only; the clock is not adjusted. */
+			CHECK("timerfd CANCEL_ON_SET with ABSTIME", timerfd_settime(fd, TFD_TIMER_ABSTIME | TFD_TIMER_CANCEL_ON_SET, &it, NULL) == 0 &&
+				timerfd_ready(fd, 0) == 1 && read(fd, &count, sizeof(count)) == 8 && count == 1);
+		}
+
+		close(fd);
+	}
+}
+
+static void test_timerfd_epoll(void)
+{
+	struct itimerspec it = timerfd_spec(30, 0);
+	struct epoll_event ev = {.events = EPOLLIN, .data.u64 = 123}, out;
+	uint64_t count;
+	int fd = timerfd_create(CLOCK_MONOTONIC, TFD_NONBLOCK | TFD_CLOEXEC);
+	CHECK("timerfd epoll create", fd >= 0);
+
+	if (fd < 0)
+		return;
+
+	int shared = dup(fd), ep = epoll_create1(EPOLL_CLOEXEC);
+	CHECK("timerfd dup", shared >= 0 && fcntl(shared, F_GETFD) == 0 && (fcntl(shared, F_GETFL) & O_NONBLOCK));
+	CHECK("timerfd epoll_create1", ep >= 0);
+
+	if (shared >= 0 && ep >= 0) {
+		CHECK("timerfd epoll add", epoll_ctl(ep, EPOLL_CTL_ADD, shared, &ev) == 0);
+		CHECK("timerfd epoll initially empty", epoll_wait(ep, &out, 1, 0) == 0);
+
+		long long start = timerfd_now(CLOCK_MONOTONIC);
+		CHECK("timerfd dup arm", timerfd_settime(fd, 0, &it, NULL) == 0);
+		close(fd);
+		fd = -1;
+		CHECK("timerfd epoll after dup/close", epoll_wait(ep, &out, 1, 2000) == 1 &&
+			(out.events & EPOLLIN) && out.data.u64 == 123 &&
+			start >= 0 && timerfd_now(CLOCK_MONOTONIC) - start >= 25000000LL);
+		CHECK("timerfd dup count", read(shared, &count, sizeof(count)) == 8 && count == 1);
+		CHECK("timerfd epoll drained", epoll_wait(ep, &out, 1, 0) == 0);
+		CHECK("timerfd clear NONBLOCK", fcntl(shared, F_SETFL, 0) == 0 && !(fcntl(shared, F_GETFL) & O_NONBLOCK));
+
+		start = timerfd_now(CLOCK_MONOTONIC);
+		int rc = timerfd_settime(shared, 0, &it, NULL);
+		CHECK("timerfd shared arm", rc == 0);
+
+		if (rc == 0) {
+			alarm(2);
+			ssize_t n = read(shared, &count, sizeof(count));
+			alarm(0);
+			CHECK("timerfd shared blocking read", n == 8 && count == 1 &&
+				start >= 0 && timerfd_now(CLOCK_MONOTONIC) - start >= 25000000LL);
+		}
+	}
+
+	if (fd >= 0)
+		close(fd);
+
+	if (shared >= 0)
+		close(shared);
+
+	if (ep >= 0)
+		close(ep);
+}
+
+static void test_timerfd(void)
+{
+	test_timerfd_errors();
+	test_timerfd_oneshot();
+	test_timerfd_periodic();
+	test_timerfd_rearm();
+	test_timerfd_clocks();
+	test_timerfd_epoll();
+}
+
 // Floating point state must survive system calls and switches between
 // threads, each thread uses its own rounding mode and register values.
 static void *fpu_thread(void *arg)
@@ -541,6 +868,7 @@ int main(void)
 	test_poll();
 	test_tcp_reuse();
 	test_time();
+	test_timerfd();
 	test_fpu();
 
 	printf("\n%d passed, %d failed\n", passed, failed);
